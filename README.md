@@ -24,17 +24,37 @@ without rework:
 | 5 — Validation engine, P&L bridge, offset % | done — immutable signed baseline lock, post-period measurement adjusted for documented seasonality + food inflation, exactly-reconciling P&L bridge, item-level bridge, Offset % metric |
 | 6 — Franchise mode, monitoring tiers | not started — `monitoring_tier` already modeled on `tenants`; franchisor/franchisee hierarchy not implemented |
 
-**Demo dataset:** *Snakes & Lattes - US*, a three-location full-scale test
-account built from the July 2026 proposal scope: Chicago, Tempe, and Tucson,
-~$5M combined annualized F&B revenue, Tempe summer-slow / Nov-Apr peak
-seasonality, a $6 Game Table Cover Fee PLU excluded from prime-cost math, and
-deliberate labor-heavy food-cost mirage items so the Prime Cost story demos
-itself the moment you look at the item table. The seed also includes an
-Oct-Dec 2026 post-implementation period with selected price moves realized, so
-the Validation page demos end-to-end: lock the Apr-Jun baseline, measure the
-post period, and watch the P&L bridge and Offset % populate from realistic
-data. The portal includes an Engagement Plan page with the timeline, data
-requirements, deliverables, terms, and franchise-system test angle.
+## Template, not a client build
+
+This repo is the reusable Margin IQ platform. It carries **no client data** —
+no company names, addresses, order guides, supplier pricing, or engagement
+documents. Everything a deployment shows comes from the tenant it is pointed
+at, so the same build serves any operator:
+
+- The portal reads its brand label and its analysis / validation periods from
+  `GET /api/tenant` at startup. No company name or date range is compiled into
+  the frontend bundle.
+- Supply Agent renders whichever two suppliers a tenant loaded — supplier names
+  come from the data (`supplier_a` / `supplier_b`), never from page copy.
+- The engagement plan, menu, locations, competitors, and financials are all
+  per-tenant records.
+
+**Standing it up for a company:** deploy with `SEED_DEMO=false`, create the
+tenant, and load its data through the Upload or Drive Import pages. Point the
+portal at that tenant by building the frontend with
+`VITE_TENANT_TOKEN=<tenant token>`.
+
+**Demo dataset:** *Rook & Roast* (`backend/app/seed/demo.py`) — a wholly
+fictional three-location board-game cafe brand used for demos and tests. Three
+markets, ~$5M combined annualized F&B revenue, Nov-Apr peak seasonality, a
+non-F&B Game Table Cover Fee PLU excluded from prime-cost math, and deliberate
+labor-heavy food-cost mirage items so the Prime Cost story demos itself the
+moment you look at the item table. It also seeds a Jul-Sep 2026
+post-implementation period with selected price moves realized, so Validation
+demos end to end: lock the Jan-Mar baseline, measure the post period, and watch
+the P&L bridge and Offset % populate. Supply Agent gets 20 sample comparison
+lines across two fictional suppliers plus a fictional reference catalog
+(`backend/app/seed/supply_sample.py`). Every number in both files is invented.
 
 ## Architecture
 
@@ -65,8 +85,8 @@ with available credits); without it the scan endpoint returns 503 and the
 rest of the app works normally.
 
 **Google Drive integration** (`app/services/google_drive.py`, portal page
-`/drive-import`): connect your Google Drive via OAuth2, browse shared folders
-(e.g. "Tempe Food Purchase"), and import distributor files — invoices, order
+`/drive-import`): connect your Google Drive via OAuth2, browse shared folders,
+and import distributor files — invoices, order
 guides, price comparisons — directly into the document scanning pipeline.
 Files are downloaded from Drive, fed through Claude extraction, and presented
 for operator review before commit. Supports batch import of multiple files,
@@ -124,9 +144,11 @@ it from the FastAPI process (same origin — no CORS, one free instance).
    once merged). Render reads `render.yaml`; no database credentials are
    needed.
 3. **Demo data** — `SEED_DEMO=true` (the blueprint default) seeds the
-   Snakes & Lattes US demo tenant on first boot when that tenant is missing.
-   The deployed portal works immediately with the demo token. Set it to
-   `false` for a real engagement.
+   fictional *Rook & Roast* demo tenant on first boot when that tenant is
+   missing, so the deployed portal is demoable immediately. It never touches an
+   existing tenant. Set it to `false` for a real engagement, and override
+   `DEMO_TENANT_NAME` / `DEMO_TENANT_SLUG` / `DEMO_TENANT_TOKEN` if you want a
+   differently-labelled sandbox.
 4. Health check is `/health`; the portal is at `/`, interactive API docs at
    `/docs`.
 
@@ -151,8 +173,9 @@ pip install -r requirements.txt
 cp .env.example .env   # SQLITE_PATH defaults to ./margin_iq.db (created on first run)
 uvicorn app.main:app --reload
 
-# Seed the Snakes & Lattes demo tenant
-python -m app.seed.snakes_and_lattes
+# Seed the fictional demo tenant (optional)
+python -m app.seed.demo
+python -m app.seed.supply_sample   # Supply Agent sample data
 # prints the tenant's API token -- use it as: Authorization: Bearer <token>
 
 # Frontend
@@ -181,9 +204,9 @@ For production (Render), update `GOOGLE_REDIRECT_URI` to your deployed URL
 (e.g. `https://margin-iq.onrender.com/api/drive/callback`) and add it as an
 authorized redirect URI in the Google Cloud Console.
 
-The frontend defaults to the seed script's demo token
-(`snakes-lattes-demo-token`) via `src/lib/api.ts` so it works out of the box
-against a freshly seeded backend.
+The frontend defaults to the demo tenant's token (`demo-tenant-token`) so it
+works out of the box against a freshly seeded backend. Point a build at a real
+tenant with `VITE_TENANT_TOKEN=<token>`; see `src/lib/api.ts`.
 
 ### Tests
 ```bash
@@ -193,9 +216,8 @@ python -m pytest -q
 ```
 Unit tests cover the prime cost engine, labor allocation, reconciliation,
 menu engineering, recommendations, and the pro forma ticker as pure functions
-(no DB required). `tests/test_seed_integration.py` and `tests/test_api_smoke.py`
-run the seed script and the full FastAPI app against an in-memory SQLite
-database to verify the whole stack together — auth, gate,
+(no DB required). `tests/test_demo_seed.py` and `tests/test_api_smoke.py`
+run the seed and the full FastAPI app against an in-memory SQLite database to verify the whole stack together — auth, gate,
 analysis, approval, and XLSX export.
 
 ## API surface
@@ -216,6 +238,8 @@ analysis, approval, and XLSX export.
 | `POST /recommendations/{id}/decide` | Approve / modify / deny a recommendation |
 | `GET /recommendations/pro-forma` | Running cumulative cash-flow ticker |
 | `GET /dashboard/brand` / `GET /dashboard/location/{id}` | KPI roll-ups |
+| `GET /tenant` | Tenant brand label + analysis / validation periods for the portal |
+| `GET /supply/comparisons` / `GET /supply/summary` / `GET /supply/catalog` | Two-supplier price comparison and single-vendor reference catalogs |
 | `POST /validation/baseline/lock` | Lock the immutable, digitally-acknowledged 90-day baseline |
 | `POST /validation/measure` | Post-implementation measurement: P&L bridge, validated BPS lift, Offset % |
 | `GET /exports/analysis-deck.pdf` / `GET /exports/recommendations-deck.pdf` | Watermarked PDF deliverable decks |
@@ -232,10 +256,13 @@ All API routes are served under the `/api` prefix (e.g. `/api/items`) so they
 never collide with portal client routes. Full interactive docs at `/docs`
 once the backend is running.
 
-The seeded engagement plan (phases, dated data-needed checklist, deliverable
-schedule) is served at `/api/engagement/plan`, rendered at `/engagement` in
-the portal, and documented in
-`docs/engagements/snakes-and-lattes-2026-07-timeline.md`.
+`GET /api/tenant` returns the tenant's brand label and its analysis /
+validation periods; the portal loads it before first paint, which is what keeps
+the built bundle company-agnostic.
+
+The engagement plan (phases, dated data-needed checklist, deliverable schedule)
+is stored per tenant, served at `/api/engagement/plan`, and rendered at
+`/engagement` in the portal.
 
 ## Guardrails honored
 
@@ -248,3 +275,5 @@ the portal, and documented in
 - Tenant isolation is absolute; exports are watermarked with tenant + export
   timestamp.
 - No customer PII is modeled or stored — PMIX and cost data only.
+- No client data lives in this repo: the only dataset committed here is the
+  fictional demo tenant, and real engagement data enters through ingestion.

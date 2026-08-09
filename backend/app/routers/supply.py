@@ -33,10 +33,10 @@ async def list_catalog(
     category: str | None = Query(default=None),
     tenant: dict = Depends(get_current_tenant),
 ):
-    """Standalone single-vendor price catalog -- for suppliers like Shoreline
-    whose product mix (disposables, syrups, coffee-bar supplies) doesn't
-    overlap with the US Foods / Shamrock food comparison, so there is nothing
-    valid to diff against. Reference pricing only, no cheaper-supplier call."""
+    """Standalone single-vendor price catalog -- for suppliers whose product mix
+    (disposables, syrups, coffee-bar supplies) doesn't overlap with the
+    two-vendor food comparison, so there is nothing valid to diff against.
+    Reference pricing only, no cheaper-supplier call."""
     db = get_database()
     query: dict = {"tenant_id": tenant["_id"]}
     if supplier:
@@ -54,22 +54,34 @@ async def summary(tenant: dict = Depends(get_current_tenant)):
 
     total = len(rows)
     trusted = [r for r in rows if r.get("match_confidence") in TRUSTED_CONFIDENCE and r.get("diff_pct") is not None]
-    by_cheaper = {"US Foods": 0, "Shamrock": 0, "Tie": 0, "Need review": 0}
-    for r in trusted:
-        by_cheaper[r.get("cheaper_supplier", "Need review")] = by_cheaper.get(r.get("cheaper_supplier", "Need review"), 0) + 1
 
-    # Illustrative switching-savings if every trusted Shamrock-cheaper line moved
-    # from US Foods to Shamrock, priced per the guide's own order quantity unit.
+    # Supplier names come from the data, never from hardcoded copy -- whichever
+    # two vendors a tenant loaded are the two this page talks about.
+    supplier_a = rows[0].get("supplier_a") if rows else None
+    supplier_b = rows[0].get("supplier_b") if rows else None
+
+    by_cheaper: dict[str, int] = {name: 0 for name in (supplier_a, supplier_b) if name}
+    by_cheaper.update({"Tie": 0, "Need review": 0})
+    for r in trusted:
+        key = r.get("cheaper_supplier", "Need review")
+        by_cheaper[key] = by_cheaper.get(key, 0) + 1
+
+    # Illustrative switching-savings if every trusted supplier-B-cheaper line
+    # moved over, priced per the guide's own order quantity unit.
     switchable_savings = round(
         sum(
-            -r["diff_dollar_per_unit"] * r["us_qty_in_unit"]
+            -r["diff_dollar_per_unit"] * r["supplier_a_qty_in_unit"]
             for r in trusted
-            if r.get("cheaper_supplier") == "Shamrock" and r.get("diff_dollar_per_unit") is not None and r.get("us_qty_in_unit")
+            if r.get("cheaper_supplier") == supplier_b
+            and r.get("diff_dollar_per_unit") is not None
+            and r.get("supplier_a_qty_in_unit")
         ),
         2,
     )
 
     return {
+        "supplier_a": supplier_a,
+        "supplier_b": supplier_b,
         "total_items": total,
         "trusted_comparisons": len(trusted),
         "needs_review": total - len(trusted),

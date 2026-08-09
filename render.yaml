@@ -6,10 +6,14 @@
 # paid instance type (the free plan has no disk -- data there is wiped on every
 # deploy/restart, which is fine for a throwaway demo but not a real engagement).
 #
-# SEED_DEMO=true seeds the Snakes & Lattes engagement demo tenant on first boot (only when
-# the database is empty -- it never touches existing data). The portal's
-# default token matches the seeded tenant, so the deployed app is demoable
-# immediately. Set it to false for a real engagement.
+# SEED_DEMO=true seeds the fictional Rook & Roast demo tenant on first boot
+# (only when that tenant is missing -- it never touches existing data). The
+# portal's default token matches the seeded tenant, so the deployed app is
+# demoable immediately. No client data is involved: see backend/app/seed/demo.py.
+#
+# For a real engagement set SEED_DEMO=false, create the tenant, load its data
+# through the Upload / Drive Import pages, and build the frontend with
+# VITE_TENANT_TOKEN set to that tenant's token.
 
 services:
   - type: web

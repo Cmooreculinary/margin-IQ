@@ -21,6 +21,7 @@ from app.routers import (
     recommendations,
     scan,
     supply,
+    tenant,
     validation,
 )
 
@@ -33,28 +34,28 @@ STATIC_DIR = Path(os.environ.get("STATIC_DIR", "static"))
 async def lifespan(app: FastAPI):
     if settings.seed_demo:
         from app.db import get_database, verify_database_connection
-        from app.seed.snakes_and_lattes import TENANT_SLUG, seed
-        from app.seed.supply_agent import seed_supply_agent
+        from app.seed.demo import TENANT_NAME, TENANT_SLUG, seed
+        from app.seed.supply_sample import seed_supply_sample
 
         await verify_database_connection()
         db = get_database()
         # Idempotent: add the demo tenant only when it is missing. This never
-        # mutates an existing tenant and still lets an existing demo database get
-        # the Snakes & Lattes account after deployment.
+        # mutates an existing tenant, so a deployment carrying real client data
+        # is unaffected even if SEED_DEMO is left on.
         if await db.tenants.count_documents({"slug": TENANT_SLUG}) == 0:
             result = await seed(db)
-            print(f"Seeded Snakes & Lattes demo tenant (token: {result['api_token']})", flush=True)
+            print(f"Seeded {TENANT_NAME} demo tenant (token: {result['api_token']})", flush=True)
             tenant_id = result["tenant_id"]
         else:
             tenant_id = (await db.tenants.find_one({"slug": TENANT_SLUG}))["_id"]
 
-        # Idempotent: (re)load Supply Agent comparison data only when missing,
-        # so a redeploy never clobbers rows an operator has since edited.
+        # Idempotent: (re)load Supply Agent sample data only when missing, so a
+        # redeploy never clobbers rows an operator has since edited.
         if await db.supplier_price_comparisons.count_documents({"tenant_id": tenant_id}) == 0:
-            counts = await seed_supply_agent(db, tenant_id)
+            counts = await seed_supply_sample(db, tenant_id)
             print(
-                f"Seeded {counts['comparisons']} Supply Agent price comparison rows "
-                f"and {counts['shoreline_catalog']} Shoreline catalog rows",
+                f"Seeded {counts['comparisons']} sample price comparison rows "
+                f"and {counts['catalog']} sample catalog rows",
                 flush=True,
             )
     yield
@@ -78,6 +79,7 @@ app.add_middleware(
 # All API routes live under /api so they can never collide with SPA client
 # routes (e.g. GET /items the API vs. /items the portal page).
 api = APIRouter(prefix="/api")
+api.include_router(tenant.router)
 api.include_router(locations.router)
 api.include_router(ingestion.router)
 api.include_router(scan.router)

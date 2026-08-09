@@ -6,19 +6,19 @@ from httpx import ASGITransport, AsyncClient
 
 import app.services.document_scan as document_scan
 from app.main import app
-from app.seed.snakes_and_lattes import DEMO_TENANT_TOKEN, seed
+from app.seed.demo import DEMO_TENANT_TOKEN, seed
 
 HEADERS = {"Authorization": f"Bearer {DEMO_TENANT_TOKEN}"}
 
 FAKE_EXTRACTION = {
     "document_type": "financial_statement",
-    "summary": "Monthly P&L for the Chicago location, January 2027.",
+    "summary": "Monthly P&L for the Harbor District location, January 2027.",
     "warnings": ["Labor cost line was partially obscured."],
     "records": [
         {
             "target": "financials",
             "data": {
-                "location_hint": "Chicago",
+                "location_hint": "Harbor District",
                 "period_start": "2027-01-01",
                 "period_end": "2027-01-31",
                 "gross_sales": 210500.0,
@@ -75,13 +75,13 @@ async def test_scan_rejects_unsupported_type(db, client):
 @pytest.mark.asyncio
 async def test_commit_writes_reviewed_records(db, client):
     seed_result = await seed(db)
-    chicago_id = seed_result["location_ids"]["CHI"]
+    harbor_id = seed_result["location_ids"]["ATX"]
 
     records = [
         {
             "target": "financials",
             "data": {
-                "location_id": chicago_id,
+                "location_id": harbor_id,
                 "period_start": "2027-01-01T00:00:00",
                 "period_end": "2027-01-31T00:00:00",
                 "gross_sales": 210500.0,
@@ -101,7 +101,7 @@ async def test_commit_writes_reviewed_records(db, client):
         },
         {
             "target": "labor_matrix",
-            "data": {"location_id": chicago_id, "daypart": "brunch", "hours": 80, "blended_rate": 19.0},
+            "data": {"location_id": harbor_id, "daypart": "brunch", "hours": 80, "blended_rate": 19.0},
         },
     ]
 
@@ -112,11 +112,11 @@ async def test_commit_writes_reviewed_records(db, client):
 
     tenant = await db.tenants.find_one({"api_token": DEMO_TENANT_TOKEN})
     fin = await db.financials.find_one({"tenant_id": tenant["_id"], "gross_sales": 210500.0})
-    assert fin is not None and fin["location_id"] == chicago_id
+    assert fin is not None and fin["location_id"] == harbor_id
     item = await db.menu_items.find_one({"tenant_id": tenant["_id"], "plu": "T7777"})
     assert item is not None and item["price"] == 9.5
     labor = await db.labor_matrix.find_one(
-        {"tenant_id": tenant["_id"], "location_id": chicago_id, "daypart": "brunch"}
+        {"tenant_id": tenant["_id"], "location_id": harbor_id, "daypart": "brunch"}
     )
     assert labor is not None and labor["blended_rate"] == 19.0
 
@@ -124,13 +124,13 @@ async def test_commit_writes_reviewed_records(db, client):
 @pytest.mark.asyncio
 async def test_commit_rejects_invalid_record_atomically(db, client):
     seed_result = await seed(db)
-    chicago_id = seed_result["location_ids"]["CHI"]
+    harbor_id = seed_result["location_ids"]["ATX"]
     tenant = await db.tenants.find_one({"api_token": DEMO_TENANT_TOKEN})
     before = await db.menu_items.count_documents({"tenant_id": tenant["_id"]})
 
     records = [
         {"target": "menu_item", "data": {"plu": "9002", "name": "Ok Item", "category": "Sides", "price": 5.0, "recipe_food_cost": 1.0}},
-        {"target": "financials", "data": {"location_id": chicago_id}},  # missing amounts -> invalid
+        {"target": "financials", "data": {"location_id": harbor_id}},  # missing amounts -> invalid
     ]
     async with client:
         resp = await client.post("/api/ingestion/scan/commit", headers=HEADERS, json={"records": records})
