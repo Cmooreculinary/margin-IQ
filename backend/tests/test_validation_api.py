@@ -1,11 +1,11 @@
 """End-to-end validation flow over the real app: lock the Q1 baseline for
-Chicago, measure Q2 actuals (seeded with implemented price bumps + summer-slow
+Harbor District, measure post-period actuals (seeded with implemented price bumps + summer-slow
 volumes), and check the bridge, offset %, and PDF deck endpoints."""
 import pytest
 from httpx import ASGITransport, AsyncClient
 
 from app.main import app
-from app.seed.snakes_and_lattes import (
+from app.seed.demo import (
     DEMO_TENANT_TOKEN,
     PERIOD_END,
     PERIOD_START,
@@ -18,12 +18,12 @@ from app.seed.snakes_and_lattes import (
 @pytest.mark.asyncio
 async def test_validation_flow_and_pdf_decks(db):
     seed_result = await seed(db)
-    chicago_id = seed_result["location_ids"]["CHI"]
+    harbor_id = seed_result["location_ids"]["ATX"]
     headers = {"Authorization": f"Bearer {DEMO_TENANT_TOKEN}"}
     q1 = {"period_start": PERIOD_START.isoformat(), "period_end": PERIOD_END.isoformat()}
-    lock_params = {"location_id": chicago_id, **q1}
+    lock_params = {"location_id": harbor_id, **q1}
     measure_params = {
-        "location_id": chicago_id,
+        "location_id": harbor_id,
         "post_period_start": POST_PERIOD_START.isoformat(),
         "post_period_end": POST_PERIOD_END.isoformat(),
     }
@@ -79,7 +79,7 @@ async def test_validation_flow_and_pdf_decks(db):
         # Excluded cover-fee PLU stays out of validation math
         assert all(row["plu"] != "9001" for row in result["item_bridge"])
 
-        resp = await client.get("/api/validation/runs", headers=headers, params={"location_id": chicago_id})
+        resp = await client.get("/api/validation/runs", headers=headers, params={"location_id": harbor_id})
         assert resp.status_code == 200
         assert len(resp.json()) == 1
 

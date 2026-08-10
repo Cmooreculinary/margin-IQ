@@ -7,6 +7,11 @@ WORKDIR /build
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 COPY frontend/ .
+# Point the portal at a specific tenant for a real engagement:
+#   docker build --build-arg VITE_TENANT_TOKEN=<token> ...
+# Left empty, the portal falls back to the demo tenant's token.
+ARG VITE_TENANT_TOKEN=""
+ENV VITE_TENANT_TOKEN=$VITE_TENANT_TOKEN
 # API is served under /api in all environments -- the frontend default.
 RUN npm run build
 

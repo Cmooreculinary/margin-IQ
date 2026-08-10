@@ -2,13 +2,17 @@
 // Production (single combined service): the API is same-origin at root, so the
 // Render build sets VITE_API_BASE="" .
 const BASE_URL = import.meta.env.VITE_API_BASE ?? "/api";
-const TOKEN_STORAGE_KEY = "margin_iq_tenant_token";
-export const DEMO_TENANT_TOKEN = "snakes-lattes-demo-token";
-const LEGACY_DEMO_TOKENS = new Set(["rook-roast-demo-token"]);
+/** Versioned so browsers holding a token from an earlier build fall through to
+ * the current default instead of authenticating as a tenant that is gone. */
+const TOKEN_STORAGE_KEY = "margin_iq_tenant_token_v2";
+
+/** Token the portal falls back to when none is stored. Set VITE_TENANT_TOKEN at
+ * build time to point a deployment at a specific tenant; the default matches
+ * the fictional demo tenant the backend seeds when SEED_DEMO=true. */
+export const DEFAULT_TENANT_TOKEN = import.meta.env.VITE_TENANT_TOKEN || "demo-tenant-token";
 
 export function getTenantToken(): string {
-  const stored = localStorage.getItem(TOKEN_STORAGE_KEY);
-  return stored && !LEGACY_DEMO_TOKENS.has(stored) ? stored : DEMO_TENANT_TOKEN;
+  return localStorage.getItem(TOKEN_STORAGE_KEY) || DEFAULT_TENANT_TOKEN;
 }
 
 export function setTenantToken(token: string) {
@@ -198,26 +202,29 @@ export interface EngagementPlan {
 export interface SupplyComparisonRow {
   _id: string;
   line: number;
-  us_product_number: string;
-  us_description: string;
-  us_pack: string;
-  us_price: number | null;
-  us_price_unit: string | null;
-  us_compare_unit: string | null;
-  us_qty_in_unit: number | null;
-  us_dollar_per_unit: number | null;
-  shamrock_product_number: string;
-  shamrock_description: string;
-  shamrock_brand: string | null;
-  shamrock_pack: string;
-  shamrock_price: number | null;
-  shamrock_price_unit: string | null;
-  shamrock_compare_unit: string | null;
-  shamrock_qty_in_unit: number | null;
-  shamrock_dollar_per_unit: number | null;
+  supplier_a: string;
+  supplier_a_product_number: string;
+  supplier_a_description: string;
+  supplier_a_pack: string;
+  supplier_a_price: number | null;
+  supplier_a_price_unit: string | null;
+  supplier_a_compare_unit: string | null;
+  supplier_a_qty_in_unit: number | null;
+  supplier_a_dollar_per_unit: number | null;
+  supplier_b: string;
+  supplier_b_product_number: string;
+  supplier_b_description: string;
+  supplier_b_brand: string | null;
+  supplier_b_pack: string;
+  supplier_b_price: number | null;
+  supplier_b_price_unit: string | null;
+  supplier_b_compare_unit: string | null;
+  supplier_b_qty_in_unit: number | null;
+  supplier_b_dollar_per_unit: number | null;
   diff_dollar_per_unit: number | null;
   diff_pct: number | null;
-  cheaper_supplier: "US Foods" | "Shamrock" | "Tie" | "Need review";
+  /** Either supplier's name, or "Tie" / "Need review". */
+  cheaper_supplier: string;
   match_confidence: string;
   match_score: number;
   notes: string | null;
@@ -236,6 +243,8 @@ export interface SupplyCatalogItem {
 }
 
 export interface SupplySummary {
+  supplier_a: string | null;
+  supplier_b: string | null;
   total_items: number;
   trusted_comparisons: number;
   needs_review: number;
@@ -243,9 +252,37 @@ export interface SupplySummary {
   illustrative_switching_savings: number;
 }
 
-// Demo periods match the seeded Snakes & Lattes dataset.
-export const DEMO_PERIOD = { period_start: "2026-04-01T00:00:00", period_end: "2026-06-30T00:00:00" };
-export const DEMO_POST_PERIOD = { post_period_start: "2026-10-01T00:00:00", post_period_end: "2026-12-31T00:00:00" };
+export interface TenantContext {
+  name: string;
+  slug: string;
+  monitoring_tier?: string;
+  is_demo: boolean;
+  period: { period_start: string | null; period_end: string | null };
+  post_period: { post_period_start: string | null; post_period_end: string | null };
+}
+
+// Analysis and validation windows come from the tenant record, not from a
+// constant compiled into this bundle -- that is what keeps the portal
+// company-agnostic. `loadTenantContext()` runs once before the app renders.
+let tenantContext: TenantContext | null = null;
+let analysisPeriod: Record<string, string> = {};
+let postPeriod: Record<string, string> = {};
+
+function definedParams(entries: Record<string, string | null>): Record<string, string> {
+  return Object.fromEntries(Object.entries(entries).filter(([, v]) => v)) as Record<string, string>;
+}
+
+export async function loadTenantContext(): Promise<TenantContext> {
+  const ctx = await request<TenantContext>("/tenant");
+  tenantContext = ctx;
+  analysisPeriod = definedParams(ctx.period);
+  postPeriod = definedParams(ctx.post_period);
+  return ctx;
+}
+
+export function getTenantContext(): TenantContext | null {
+  return tenantContext;
+}
 
 export interface ScanRecord {
   target: "financials" | "menu_item" | "labor_matrix" | "pmix_row" | "competitor";
@@ -286,16 +323,16 @@ export const api = {
     }),
 
   listItems: (locationId: string, filters: Partial<{ category: string; daypart: string; quadrant: string; flagged_only: boolean }> = {}) =>
-    request<ItemRow[]>(`/items${qs({ location_id: locationId, ...DEMO_PERIOD, ...filters })}`),
+    request<ItemRow[]>(`/items${qs({ location_id: locationId, ...analysisPeriod, ...filters })}`),
 
   pareto: (locationId: string, metric: "revenue" | "cm_dollars" = "revenue") =>
     request<{ metric: string; total: number; rows: { plu: string; name: string; value: number; cumulative_pct: number }[]; top_80_pct_plus: string[] }>(
-      `/items/pareto${qs({ location_id: locationId, metric, ...DEMO_PERIOD })}`
+      `/items/pareto${qs({ location_id: locationId, metric, ...analysisPeriod })}`
     ),
 
-  brandDashboard: () => request<BrandDashboard>(`/dashboard/brand${qs(DEMO_PERIOD)}`),
+  brandDashboard: () => request<BrandDashboard>(`/dashboard/brand${qs(analysisPeriod)}`),
 
-  locationDashboard: (locationId: string) => request<LocationDashboard>(`/dashboard/location/${locationId}${qs(DEMO_PERIOD)}`),
+  locationDashboard: (locationId: string) => request<LocationDashboard>(`/dashboard/location/${locationId}${qs(analysisPeriod)}`),
 
   listRecommendations: (params: Partial<{ location_id: string; status: string }> = {}) =>
     request<Recommendation[]>(`/recommendations${qs(params)}`),
@@ -308,15 +345,15 @@ export const api = {
 
   proForma: () => request<ProForma>("/recommendations/pro-forma"),
 
-  exportItemsXlsxUrl: (locationId: string) => `${BASE_URL}/items/export.xlsx${qs({ location_id: locationId, ...DEMO_PERIOD })}`,
+  exportItemsXlsxUrl: (locationId: string) => `${BASE_URL}/items/export.xlsx${qs({ location_id: locationId, ...analysisPeriod })}`,
   exportChecklistXlsxUrl: () => `${BASE_URL}/recommendations/export-checklist.xlsx`,
-  exportAnalysisDeckUrl: () => `${BASE_URL}/exports/analysis-deck.pdf${qs(DEMO_PERIOD)}`,
-  exportRecommendationsDeckUrl: () => `${BASE_URL}/exports/recommendations-deck.pdf${qs(DEMO_PERIOD)}`,
+  exportAnalysisDeckUrl: () => `${BASE_URL}/exports/analysis-deck.pdf${qs(analysisPeriod)}`,
+  exportRecommendationsDeckUrl: () => `${BASE_URL}/exports/recommendations-deck.pdf${qs(analysisPeriod)}`,
 
   getBaseline: (locationId: string) => request<BaselineInfo>(`/validation/baseline/${locationId}`),
 
   lockBaseline: (locationId: string, signedBy: string) =>
-    request<BaselineInfo>(`/validation/baseline/lock${qs({ location_id: locationId, ...DEMO_PERIOD })}`, {
+    request<BaselineInfo>(`/validation/baseline/lock${qs({ location_id: locationId, ...analysisPeriod })}`, {
       method: "POST",
       body: JSON.stringify({ signed_by: signedBy, acknowledged: true }),
     }),
@@ -325,7 +362,7 @@ export const api = {
     locationId: string,
     assumptions: { food_inflation_pct: number; seasonal_index_baseline: number; seasonal_index_post: number }
   ) =>
-    request<ValidationResult>(`/validation/measure${qs({ location_id: locationId, ...DEMO_POST_PERIOD })}`, {
+    request<ValidationResult>(`/validation/measure${qs({ location_id: locationId, ...postPeriod })}`, {
       method: "POST",
       body: JSON.stringify(assumptions),
     }),
