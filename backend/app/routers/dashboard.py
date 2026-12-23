@@ -28,7 +28,10 @@ async def brand_dashboard(period_start: datetime, period_end: datetime, tenant: 
 
     for loc in locations:
         try:
-            await require_reconciled(db, tenant_id=tenant["_id"], location_id=loc["_id"])
+            await require_reconciled(
+                db, tenant_id=tenant["_id"], location_id=loc["_id"],
+                period_start=period_start, period_end=period_end,
+            )
         except HTTPException:
             location_summaries.append(
                 {"location_id": loc["_id"], "name": loc["name"], "status": "reconciliation_pending"}
@@ -94,7 +97,10 @@ async def location_dashboard(
     if not location:
         raise HTTPException(404, "Location not found")
 
-    await require_reconciled(db, tenant_id=tenant["_id"], location_id=location_id)
+    await require_reconciled(
+        db, tenant_id=tenant["_id"], location_id=location_id,
+        period_start=period_start, period_end=period_end,
+    )
     items = await build_location_item_metrics(
         db, tenant_id=tenant["_id"], location_id=location_id,
         period_start=period_start, period_end=period_end,

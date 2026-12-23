@@ -18,7 +18,10 @@ router = APIRouter(prefix="/items", tags=["items"])
 
 
 async def _location_items(db, tenant_id: str, location_id: str, period_start: datetime, period_end: datetime):
-    await require_reconciled(db, tenant_id=tenant_id, location_id=location_id)
+    await require_reconciled(
+        db, tenant_id=tenant_id, location_id=location_id,
+        period_start=period_start, period_end=period_end,
+    )
     items = await build_location_item_metrics(
         db, tenant_id=tenant_id, location_id=location_id, period_start=period_start, period_end=period_end
     )

@@ -5,6 +5,7 @@ with the platform guardrail that no data enters analysis silently."""
 from __future__ import annotations
 
 import base64
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from pydantic import ValidationError
@@ -101,6 +102,8 @@ async def commit_scan(payload: ScanCommit, tenant: dict = Depends(get_current_te
             _, collection = _TARGETS[target]
             doc["tenant_id"] = tenant["_id"]
             doc["_id"] = new_id()
+            if collection == "financials":
+                doc["imported_at"] = datetime.now(timezone.utc)
             await db[collection].insert_one(doc)
         counts[target] = counts.get(target, 0) + 1
 

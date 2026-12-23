@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import io
-from datetime import datetime
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 
@@ -10,6 +10,7 @@ from app.auth import get_current_tenant
 from app.config import settings
 from app.db import get_database
 from app.models.schemas import FinancialsUpload, LaborMatrixEntry, MenuItemCreate
+from app.services.gate import latest_run, reconciliation_inputs
 from app.services.reconciliation import compute_pos_total, reconcile
 from app.utils import new_id
 
@@ -52,6 +53,7 @@ async def upload_financials(payload: FinancialsUpload, tenant: dict = Depends(ge
     doc = payload.model_dump()
     doc["tenant_id"] = tenant["_id"]
     doc["_id"] = new_id()
+    doc["imported_at"] = datetime.now(timezone.utc)
     await db.financials.insert_one(doc)
     return doc
 
@@ -105,34 +107,16 @@ async def run_reconciliation(
     tenant: dict = Depends(get_current_tenant),
 ):
     db = get_database()
-    excluded_items = await db.menu_items.find(
-        {
-            "tenant_id": tenant["_id"],
-            "is_excluded": True,
-            "$or": [{"location_id": location_id}, {"location_id": None}],
-        }
-    ).to_list(length=None)
-    excluded_plus = {i["plu"] for i in excluded_items}
-
-    pmix_rows = await db.pmix_records.find(
-        {
-            "tenant_id": tenant["_id"],
-            "location_id": location_id,
-            "period_start": {"$gte": period_start},
-            "period_end": {"$lte": period_end},
-        }
-    ).to_list(length=None)
-
-    financials = await db.financials.find_one(
-        {
-            "tenant_id": tenant["_id"],
-            "location_id": location_id,
-            "period_start": period_start,
-            "period_end": period_end,
-        }
+    pmix_rows, financials, excluded_plus, digest = await reconciliation_inputs(
+        db, tenant_id=tenant["_id"], location_id=location_id,
+        period_start=period_start, period_end=period_end,
     )
-    if not financials:
-        raise HTTPException(404, "No reported financials on file for this location/period")
+    if tolerance_pct is None:
+        tolerance_pct = settings.default_reconciliation_tolerance_pct
+    if not 0 <= tolerance_pct <= 100:
+        raise HTTPException(422, "Tolerance must be between 0 and 100 percent.")
+    if financials["gross_sales"] < 0:
+        raise HTTPException(422, "Reported gross sales must be nonnegative.")
 
     pos_total = compute_pos_total(pmix_rows, exclude_plus=excluded_plus)
     result = reconcile(
@@ -141,23 +125,24 @@ async def run_reconciliation(
         period_end=period_end,
         pos_total=pos_total,
         reported_gross_sales=financials["gross_sales"],
-        tolerance_pct=tolerance_pct or settings.default_reconciliation_tolerance_pct,
+        tolerance_pct=tolerance_pct,
     )
 
     doc = dict(result)
     doc["tenant_id"] = tenant["_id"]
     doc["_id"] = new_id()
-    doc["run_at"] = datetime.utcnow()
+    doc["run_at"] = datetime.now(timezone.utc)
+    doc["input_digest"] = digest
     await db.reconciliation_runs.insert_one(doc)
     return result
 
 
 @router.get("/reconciliation-status/{location_id}")
-async def reconciliation_status(location_id: str, tenant: dict = Depends(get_current_tenant)):
-    db = get_database()
-    latest = await db.reconciliation_runs.find(
-        {"tenant_id": tenant["_id"], "location_id": location_id}
-    ).sort("run_at", -1).to_list(length=1)
-    if not latest:
-        return {"status": "no_reconciliation_run", "passed": False}
-    return latest[0]
+async def reconciliation_status(
+    location_id: str, tenant: dict = Depends(get_current_tenant),
+    period_start: datetime | None = None, period_end: datetime | None = None,
+):
+    return await latest_run(
+        get_database(), tenant_id=tenant["_id"], location_id=location_id,
+        period_start=period_start, period_end=period_end,
+    )

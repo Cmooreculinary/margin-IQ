@@ -24,6 +24,7 @@ import statistics
 from datetime import datetime, timezone
 
 from app.config import settings
+from app.services.gate import reconciliation_inputs
 from app.services.menu_engineering import classify_quadrants
 from app.services.pipeline import build_location_item_metrics
 from app.services.reconciliation import compute_pos_total, reconcile
@@ -507,6 +508,11 @@ async def seed(db) -> dict:
         recon_doc["_id"] = new_id()
         recon_doc["tenant_id"] = tenant_id
         recon_doc["run_at"] = datetime.now(timezone.utc)
+        *_, digest = await reconciliation_inputs(
+            db, tenant_id=tenant_id, location_id=location_id,
+            period_start=PERIOD_START, period_end=PERIOD_END,
+        )
+        recon_doc["input_digest"] = digest
         await db.reconciliation_runs.insert_one(recon_doc)
 
         post_reported = round(post_pos_total_fnb * 1.002, 2)
@@ -537,6 +543,11 @@ async def seed(db) -> dict:
         post_recon_doc["_id"] = new_id()
         post_recon_doc["tenant_id"] = tenant_id
         post_recon_doc["run_at"] = datetime.now(timezone.utc)
+        *_, digest = await reconciliation_inputs(
+            db, tenant_id=tenant_id, location_id=location_id,
+            period_start=POST_PERIOD_START, period_end=POST_PERIOD_END,
+        )
+        post_recon_doc["input_digest"] = digest
         await db.reconciliation_runs.insert_one(post_recon_doc)
 
         await db.competitors.insert_many(

@@ -30,7 +30,10 @@ async def lock_baseline(
         raise HTTPException(400, "Baseline lock requires explicit acknowledgment (acknowledged=true)")
 
     db = get_database()
-    await require_reconciled(db, tenant_id=tenant["_id"], location_id=location_id)
+    await require_reconciled(
+        db, tenant_id=tenant["_id"], location_id=location_id,
+        period_start=period_start, period_end=period_end,
+    )
 
     existing = await db.baselines.find_one({"tenant_id": tenant["_id"], "location_id": location_id})
     if existing:
@@ -81,7 +84,10 @@ async def measure(
     baseline, adjusted for documented seasonality and food-cost inflation.
     Returns (and stores) the P&L bridge, validated BPS lift, and Offset %."""
     db = get_database()
-    await require_reconciled(db, tenant_id=tenant["_id"], location_id=location_id)
+    await require_reconciled(
+        db, tenant_id=tenant["_id"], location_id=location_id,
+        period_start=post_period_start, period_end=post_period_end,
+    )
 
     baseline = await db.baselines.find_one({"tenant_id": tenant["_id"], "location_id": location_id})
     if not baseline:

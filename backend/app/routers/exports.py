@@ -40,7 +40,10 @@ async def analysis_deck(
 
     for loc in locations:
         try:
-            await require_reconciled(db, tenant_id=tenant["_id"], location_id=loc["_id"])
+            await require_reconciled(
+                db, tenant_id=tenant["_id"], location_id=loc["_id"],
+                period_start=period_start, period_end=period_end,
+            )
         except HTTPException:
             continue
         items = await build_location_item_metrics(

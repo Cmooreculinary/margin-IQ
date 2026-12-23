@@ -33,7 +33,10 @@ async def generate_for_location(
     tenant: dict = Depends(get_current_tenant),
 ):
     db = get_database()
-    await require_reconciled(db, tenant_id=tenant["_id"], location_id=location_id)
+    await require_reconciled(
+        db, tenant_id=tenant["_id"], location_id=location_id,
+        period_start=period_start, period_end=period_end,
+    )
 
     items = await build_location_item_metrics(
         db, tenant_id=tenant["_id"], location_id=location_id,
