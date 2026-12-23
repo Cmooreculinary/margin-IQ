@@ -1,0 +1,13 @@
+.git
+**/.env
+**/.env.*
+**/*.db
+**/*.db-*
+**/*.sqlite*
+**/*.pem
+**/*.key
+**/node_modules
+**/dist
+**/__pycache__
+**/.venv
+**/static

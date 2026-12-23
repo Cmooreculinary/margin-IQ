@@ -7,11 +7,7 @@ WORKDIR /build
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 COPY frontend/ .
-# Point the portal at a specific tenant for a real engagement:
-#   docker build --build-arg VITE_TENANT_TOKEN=<token> ...
-# Left empty, the portal falls back to the demo tenant's token.
-ARG VITE_TENANT_TOKEN=""
-ENV VITE_TENANT_TOKEN=$VITE_TENANT_TOKEN
+# Tenant credentials are supplied at runtime through the portal.
 # API is served under /api in all environments -- the frontend default.
 RUN npm run build
 
@@ -29,7 +25,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/ .
 COPY --from=frontend-build /build/dist ./static
 
-ENV STATIC_DIR=/app/static
+ENV STATIC_DIR=/app/static ENVIRONMENT=production
 EXPOSE 8000
 
 # Render injects PORT; default to 8000 for local runs.

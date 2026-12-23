@@ -1,22 +1,20 @@
-// Dev: "/api" is proxied to the backend by Vite (see vite.config.ts).
-// Production (single combined service): the API is same-origin at root, so the
-// Render build sets VITE_API_BASE="" .
-const BASE_URL = import.meta.env.VITE_API_BASE ?? "/api";
-/** Versioned so browsers holding a token from an earlier build fall through to
- * the current default instead of authenticating as a tenant that is gone. */
-const TOKEN_STORAGE_KEY = "margin_iq_tenant_token_v2";
+// The combined production container always serves the API on the portal origin.
+const BASE_URL = import.meta.env.PROD ? "/api" : import.meta.env.VITE_API_BASE ?? "/api";
 
-/** Token the portal falls back to when none is stored. Set VITE_TENANT_TOKEN at
- * build time to point a deployment at a specific tenant; the default matches
- * the fictional demo tenant the backend seeds when SEED_DEMO=true. */
-export const DEFAULT_TENANT_TOKEN = import.meta.env.VITE_TENANT_TOKEN || "demo-tenant-token";
+// Never persist a tenant credential across reloads or embed it at build time.
+let tenantToken = import.meta.env.DEV ? "demo-tenant-token" : "";
+try {
+  localStorage.removeItem("margin_iq_tenant_token_v2");
+} catch {
+  // Storage can be disabled. This page uses memory only.
+}
 
 export function getTenantToken(): string {
-  return localStorage.getItem(TOKEN_STORAGE_KEY) || DEFAULT_TENANT_TOKEN;
+  return tenantToken;
 }
 
 export function setTenantToken(token: string) {
-  localStorage.setItem(TOKEN_STORAGE_KEY, token);
+  tenantToken = token.trim();
 }
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {

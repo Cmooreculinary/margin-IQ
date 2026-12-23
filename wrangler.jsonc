@@ -1,5 +1,6 @@
 {
+  // No Worker entry point or asset directory until the combined API and
+  // portal have an approved Cloudflare target. Publishing must fail closed.
   "name": "margin-iq",
-  "compatibility_date": "2026-10-01",
-  "assets": { "directory": "." }
+  "compatibility_date": "2026-10-01"
 }

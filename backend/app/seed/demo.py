@@ -621,7 +621,6 @@ async def _main():
     result = await seed(db)
     print(f"Seeded {TENANT_NAME} demo tenant.")
     print(f"  tenant_id:  {result['tenant_id']}")
-    print(f"  api_token:  {result['api_token']}  (use as: Authorization: Bearer <token>)")
     print(f"  locations:  {result['location_ids']}")
 
 

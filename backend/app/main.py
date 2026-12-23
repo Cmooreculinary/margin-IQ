@@ -4,7 +4,7 @@ import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import APIRouter, FastAPI
+from fastapi import APIRouter, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -33,6 +33,10 @@ STATIC_DIR = Path(os.environ.get("STATIC_DIR", "static"))
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     if settings.seed_demo:
+        if settings.environment.lower() not in {"development", "test"} and (
+            not settings.demo_tenant_token.strip() or settings.demo_tenant_token == "demo-tenant-token"
+        ):
+            raise RuntimeError("Set a private DEMO_TENANT_TOKEN for an isolated demo or disable SEED_DEMO.")
         from app.db import get_database, verify_database_connection
         from app.seed.demo import TENANT_NAME, TENANT_SLUG, seed
         from app.seed.supply_sample import seed_supply_sample
@@ -44,7 +48,7 @@ async def lifespan(app: FastAPI):
         # is unaffected even if SEED_DEMO is left on.
         if await db.tenants.count_documents({"slug": TENANT_SLUG}) == 0:
             result = await seed(db)
-            print(f"Seeded {TENANT_NAME} demo tenant (token: {result['api_token']})", flush=True)
+            print(f"Seeded {TENANT_NAME} demo tenant.", flush=True)
             tenant_id = result["tenant_id"]
         else:
             tenant_id = (await db.tenants.find_one({"slug": TENANT_SLUG}))["_id"]
@@ -106,7 +110,12 @@ if STATIC_DIR.is_dir():
     async def spa_fallback(full_path: str):
         """Serve the SPA for any non-API path. API routes are registered above,
         so they always win; this only catches client-side routes and /."""
-        candidate = STATIC_DIR / full_path
+        if full_path == "api" or full_path.startswith("api/"):
+            raise HTTPException(404, "Unknown API route")
+        root = STATIC_DIR.resolve()
+        candidate = (root / full_path).resolve()
+        if not candidate.is_relative_to(root):
+            raise HTTPException(404, "Unknown portal path")
         if full_path and candidate.is_file():
             return FileResponse(candidate)
         return FileResponse(STATIC_DIR / "index.html")

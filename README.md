@@ -40,9 +40,16 @@ at, so the same build serves any operator:
   per-tenant records.
 
 **Standing it up for a company:** deploy with `SEED_DEMO=false`, create the
-tenant, and load its data through the Upload or Drive Import pages. Point the
-portal at that tenant by building the frontend with
-`VITE_TENANT_TOKEN=<tenant token>`.
+tenant, and load its data through the Upload or Drive Import pages. Distribute each workspace token privately.
+Enter it on the portal access screen over HTTPS. Refreshing signs out, including
+on return from a full-page Drive authorization redirect. Retire any old tokens
+used in frontend builds or logs before switching to a real engagement.
+
+The Cloudflare workflow is intentionally blocked. The current container serves
+both the portal and its authenticated API under one origin. A static-only upload
+would omit the API. Never deploy the repository directory as static assets.
+Use the combined container with a persistent database until an approved route
+for both services has been tested. Older reconciliations must run again once.
 
 **Demo dataset:** *Rook & Roast* (`backend/app/seed/demo.py`) — a wholly
 fictional three-location board-game cafe brand used for demos and tests. Three
@@ -143,12 +150,10 @@ it from the FastAPI process (same origin — no CORS, one free instance).
    GitHub repo, pick the `claude/margin-iq-platform-7oov21` branch (or `main`
    once merged). Render reads `render.yaml`; no database credentials are
    needed.
-3. **Demo data** — `SEED_DEMO=true` (the blueprint default) seeds the
-   fictional *Rook & Roast* demo tenant on first boot when that tenant is
-   missing, so the deployed portal is demoable immediately. It never touches an
-   existing tenant. Set it to `false` for a real engagement, and override
-   `DEMO_TENANT_NAME` / `DEMO_TENANT_SLUG` / `DEMO_TENANT_TOKEN` if you want a
-   differently-labelled sandbox.
+3. **Demo data** — the blueprint leaves demo access off. For a separate sandbox,
+   provision a new database, enable SEED_DEMO and set a private DEMO_TENANT_TOKEN
+   before first boot. Enter that token on the access screen. Changing the setting
+   does not rotate a token already saved in the database.
 4. Health check is `/health`; the portal is at `/`, interactive API docs at
    `/docs`.
 
@@ -176,7 +181,7 @@ uvicorn app.main:app --reload
 # Seed the fictional demo tenant (optional)
 python -m app.seed.demo
 python -m app.seed.supply_sample   # Supply Agent sample data
-# prints the tenant's API token -- use it as: Authorization: Bearer <token>
+# Use the configured demo credential. Seed jobs do not print tokens.
 
 # Frontend
 cd frontend
@@ -204,9 +209,8 @@ For production (Render), update `GOOGLE_REDIRECT_URI` to your deployed URL
 (e.g. `https://margin-iq.onrender.com/api/drive/callback`) and add it as an
 authorized redirect URI in the Google Cloud Console.
 
-The frontend defaults to the demo tenant's token (`demo-tenant-token`) so it
-works out of the box against a freshly seeded backend. Point a build at a real
-tenant with `VITE_TENANT_TOKEN=<token>`; see `src/lib/api.ts`.
+Only the local Vite development server attempts automatic demo access.
+Production builds require a runtime token and always use the same-origin API.
 
 ### Tests
 ```bash

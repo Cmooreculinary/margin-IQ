@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from fastapi import Header, HTTPException, status
 
+from app.config import settings
 from app.db import get_database
 
 
@@ -17,7 +18,15 @@ async def get_current_tenant(authorization: str | None = Header(default=None)) -
     token = authorization.split(" ", 1)[1].strip()
     db = get_database()
     tenant = await db.tenants.find_one({"api_token": token})
-    if not tenant:
+    # Disabling seed data must also close access to a previously seeded demo.
+    production = settings.environment.lower() not in {"development", "test"}
+    reject_demo = production and (
+        token == "demo-tenant-token"
+        or (tenant and tenant.get("is_demo") and (
+            not settings.seed_demo or token != settings.demo_tenant_token
+        ))
+    )
+    if not token or not tenant or reject_demo:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid tenant token")
     tenant["_id"] = str(tenant["_id"])
     return tenant

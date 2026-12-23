@@ -63,6 +63,8 @@ export function TopNav() {
           {tenant.is_demo && <span className="text-on-surface-variant">(DEMO)</span>}
         </div>
       )}
+      <button type="button" className="label-caps shrink-0 hover:text-fire"
+        onClick={() => window.location.reload()}>Sign out</button>
     </header>
   );
 }

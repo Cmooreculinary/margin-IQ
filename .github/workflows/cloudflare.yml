@@ -1,13 +1,12 @@
-name: Deploy to Cloudflare
+name: Cloudflare publication blocked
 on:
   workflow_dispatch:
+permissions: {}
 jobs:
-  deploy:
+  deployment-guard:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: deploy
+      - name: Protect the combined portal and API
+        run: |
+          echo "::error::Static deployment disabled. Margin IQ requires the same-origin API and persistent database. See README.md."
+          exit 1

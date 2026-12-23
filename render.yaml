@@ -6,14 +6,8 @@
 # paid instance type (the free plan has no disk -- data there is wiped on every
 # deploy/restart, which is fine for a throwaway demo but not a real engagement).
 #
-# SEED_DEMO=true seeds the fictional Rook & Roast demo tenant on first boot
-# (only when that tenant is missing -- it never touches existing data). The
-# portal's default token matches the seeded tenant, so the deployed app is
-# demoable immediately. No client data is involved: see backend/app/seed/demo.py.
-#
-# For a real engagement set SEED_DEMO=false, create the tenant, load its data
-# through the Upload / Drive Import pages, and build the frontend with
-# VITE_TENANT_TOKEN set to that tenant's token.
+# For an isolated demo, set SEED_DEMO=true and supply a unique private
+# DEMO_TENANT_TOKEN at runtime before the first boot. Use a separate database.
 
 services:
   - type: web
@@ -32,6 +26,6 @@ services:
       - key: ANTHROPIC_API_KEY
         sync: false # paste your Anthropic API key at deploy time -- powers document scanning
       - key: SEED_DEMO
-        value: "true"
+        value: "false"
       - key: CORS_ORIGINS
         value: "http://localhost:5173" # same-origin in prod; only dev needs CORS
